@@ -148,6 +148,31 @@ export async function remindSecondInstallment(orderId: string, kind: ReminderKin
   await record(order.id, "EMAIL", () => sendEmail(order.email, subject, text), REMINDER_TAGS[kind]);
 }
 
+/** Rótulo do e-mail de prazo estendido: os lembretes automáticos recomeçam a contar a partir dele. */
+export const EXTENSION_TAG = "prazo da 2ª parcela estendido";
+
+/** Os donos do evento deram mais prazo para a 2ª parcela: o cliente recebe o novo prazo e o link para pagar. */
+export async function notifyExtension(orderId: string) {
+  const order = await db.order.findUniqueOrThrow({ where: { id: orderId }, include: { event: true, _count: { select: { tickets: true } } } });
+  const fmt = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const due = order.expiresAt.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Belem" });
+  const event = `${order.event.name} ${order.event.edition}`;
+  const text = [
+    `Olá, ${order.buyerName}!`,
+    ``,
+    `Boa notícia: a organização do ${event} liberou um novo prazo para você pagar a 2ª parcela do pedido ${order.code} (${order._count.tickets} ingresso(s)).`,
+    ``,
+    `Valor: ${fmt(order.totalCents - order.firstPaidCents)} no Pix, até ${due}.`,
+    `Pague pelo link do seu pedido: ${orderLink(order.id)}`,
+    ``,
+    `Assim que a 2ª parcela cair, seus ingressos (QR e PDF) chegam por aqui.`,
+    `ATENÇÃO: se este novo prazo também passar sem o pagamento, a reserva é cancelada, os ingressos voltam para a venda e a 1ª parcela (${fmt(order.firstPaidCents)}) não é devolvida.`,
+    ``,
+    `Se você já pagou, pode desconsiderar este e-mail.`,
+  ].join("\n");
+  await record(order.id, "EMAIL", () => sendEmail(order.email, `Novo prazo para a 2ª parcela · ${event}`, text), EXTENSION_TAG);
+}
+
 async function record(orderId: string, channel: "EMAIL", send: () => Promise<string>, tag?: string) {
   const label = (d: string) => (tag ? `${tag}: ${d}` : d);
   try {

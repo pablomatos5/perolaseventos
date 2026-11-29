@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { createCourtesyAction, createDeviceAction, loginAction, updateCardFeeAction, updatePriceAction, updateQuantityAction, updateSplitPixAction, type FormState } from "./actions";
+import { createCourtesyAction, createDeviceAction, extendAllOverdueAction, extendOrderAction, loginAction, updateCardFeeAction, updatePriceAction, updateQuantityAction, updateSplitPixAction, type FormState } from "./actions";
 
 function Feedback({ state }: { state: FormState }) {
   if (!state) return null;
@@ -147,10 +147,14 @@ export function DeviceForm() {
 }
 
 /** Botão que pede confirmação antes de enviar (ações difíceis de desfazer). */
-export function ConfirmButton({ message, children, className }: { message: string; children: React.ReactNode; className?: string }) {
+export function ConfirmButton({
+  message,
+  children,
+  ...rest
+}: { message: string; children: React.ReactNode } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "children">) {
   return (
     <button
-      className={className}
+      {...rest}
       onClick={(e) => {
         if (!window.confirm(message)) e.preventDefault();
       }}
@@ -202,6 +206,59 @@ export function CardFeeForm({ eventId, bps }: { eventId: string; bps: number }) 
         Use a taxa do Mercado Pago para cartão no seu plano. Quem escolhe cartão paga o acréscimo (mostrado antes de pagar) e o evento recebe o
         mesmo valor do Pix. 0 = cartão pelo mesmo preço do Pix.
       </p>
+    </form>
+  );
+}
+
+/**
+ * Mais prazo para a 2ª parcela de um pedido: +24 horas a partir de agora ou até o fim de um dia escolhido.
+ * `min`/`max` limitam o calendário (amanhã até o dia da festa); o servidor confere de novo.
+ */
+export function ExtendForm({ orderId, code, buyer, min, max, blocked }: { orderId: string; code: string; buyer: string; min: string; max: string; blocked?: string | null }) {
+  const [state, action, pending] = useActionState(extendOrderAction.bind(null, orderId), undefined);
+  if (blocked && !state?.ok) return <p className="text-sm text-danger">{blocked}</p>;
+  return (
+    <form action={action} className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <ConfirmButton
+          name="modo"
+          value="24h"
+          disabled={pending}
+          className="btn solid px-4! py-2!"
+          message={`Liberar mais 24 horas para ${buyer} (pedido ${code}) pagar a 2ª parcela? Os ingressos voltam a ficar reservados e o cliente recebe o aviso por e-mail.`}
+        >
+          {pending ? "Liberando…" : "Liberar 24h"}
+        </ConfirmButton>
+        <span className="text-xs text-fg-faint">ou até</span>
+        <input type="date" name="data" min={min} max={max} aria-label={`Novo prazo do pedido ${code}`} className="rounded-lg border border-line bg-bg/60 px-2 py-1.5 text-sm" />
+        <ConfirmButton
+          name="modo"
+          value="data"
+          disabled={pending}
+          className="btn px-4! py-2!"
+          message={`Dar novo prazo (até 23h59 do dia escolhido) para ${buyer} (pedido ${code})? O cliente recebe o aviso por e-mail.`}
+        >
+          Dar prazo
+        </ConfirmButton>
+      </div>
+      <Feedback state={state} />
+    </form>
+  );
+}
+
+/** Todos os vencidos de uma vez: +24 horas para cada um (os que perderam a vaga ficam de fora). */
+export function ExtendAllForm({ count }: { count: number }) {
+  const [state, action, pending] = useActionState(extendAllOverdueAction, undefined);
+  return (
+    <form action={action} className="grid gap-2">
+      <ConfirmButton
+        disabled={pending || count === 0}
+        className="btn solid w-fit"
+        message={`Liberar mais 24 horas para todos os ${count} pedido(s) com a 2ª parcela vencida? Cada cliente recebe o aviso por e-mail. Pedidos cujo lote não tem mais vaga ficam de fora.`}
+      >
+        {pending ? "Liberando…" : `Liberar todos por 24h (${count})`}
+      </ConfirmButton>
+      <Feedback state={state} />
     </form>
   );
 }
