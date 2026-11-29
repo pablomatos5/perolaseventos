@@ -9,11 +9,11 @@ import { z } from "zod";
 import { checkPassword, endSession, isDev, requireAdmin, requireDev, startSession } from "@/lib/admin-auth";
 import { activeEvent } from "@/lib/admin-data";
 import { db } from "@/lib/db";
-import { deliverTickets } from "@/lib/delivery";
-import { createCourtesy, SaleError } from "@/lib/orders";
+import { deliverTickets, notifyExtension } from "@/lib/delivery";
+import { createCourtesy, extendSecondInstallment, SaleError } from "@/lib/orders";
 import { blocked, clientIp, fail } from "@/lib/rate-limit";
 import { audit } from "@/lib/audit";
-import { formatBRL } from "@/lib/format";
+import { formatBRL, formatDateTime } from "@/lib/format";
 import { createDevice } from "@/lib/portaria-auth";
 import { connectedAccount, disconnectAccount } from "@/lib/mp-account";
 import { refundPayments } from "@/lib/mercadopago";
@@ -239,6 +239,79 @@ export async function reissueAction(orderId: string) {
   await deliverTickets(orderId);
   await audit(await actor(), "reemitiu QR", `pedido ${order.code}: ${count} ingresso(s); os QR anteriores não valem mais`);
   revalidatePath("/admin/pedidos");
+}
+
+// ───────── 2ª parcela vencida: mais prazo ─────────
+
+const HOUR = 3_600_000;
+
+/** "2026-12-10" → 10/12 às 23h59 em Belém (UTC−3). */
+const endOfDayBelem = (ymd: string) => {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 23 + 3, 59, 59));
+};
+
+const extendSchema = z.discriminatedUnion("modo", [
+  z.object({ modo: z.literal("24h") }),
+  z.object({ modo: z.literal("data"), data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Escolha a data do novo prazo.") }),
+]);
+
+/** Estende um prazo, avisa o cliente por e-mail e grava no Registro. Erros de regra voltam como SaleError. */
+async function extendOne(orderId: string, until: Date, who: string) {
+  const r = await extendSecondInstallment(orderId, until);
+  await notifyExtension(orderId);
+  await audit(who, "deu mais prazo na 2ª parcela", `pedido ${r.code} · ${r.buyerName} · novo prazo ${formatDateTime(r.until)} (era ${formatDateTime(r.previous)})`);
+  return r;
+}
+
+/** Um pedido: mais 24 horas a partir de agora ou até o fim de um dia escolhido. */
+export async function extendOrderAction(orderId: string, _prev: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const parsed = extendSchema.safeParse({ modo: form.get("modo"), data: form.get("data") || undefined });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  const until = parsed.data.modo === "24h" ? new Date(Date.now() + 24 * HOUR) : endOfDayBelem(parsed.data.data);
+  try {
+    const r = await extendOne(orderId, until, await actor());
+    revalidatePath("/admin/parcelas");
+    revalidatePath("/admin/pedidos");
+    return { ok: `Pedido ${r.code}: prazo até ${formatDateTime(r.until)}. O cliente recebeu o aviso por e-mail.` };
+  } catch (e) {
+    if (e instanceof SaleError) return { error: e.message };
+    throw e;
+  }
+}
+
+/** Todos os pedidos com a 2ª parcela vencida ganham 24 horas. Os que não têm mais vaga ficam de fora (listados). */
+export async function extendAllOverdueAction(): Promise<FormState> {
+  await requireAdmin();
+  const event = await activeEvent();
+  if (!event) return { error: "Nenhum evento publicado." };
+  const now = new Date();
+  const overdue = await db.order.findMany({
+    where: { eventId: event.id, status: "PARTIAL", expiresAt: { lte: now } },
+    orderBy: { expiresAt: "asc" },
+    select: { id: true, code: true },
+  });
+  if (!overdue.length) return { error: "Nenhum pedido com a 2ª parcela vencida." };
+
+  const until = new Date(now.getTime() + 24 * HOUR);
+  const who = await actor();
+  const done: string[] = [];
+  const skipped: string[] = [];
+  for (const o of overdue) {
+    try {
+      await extendOne(o.id, until, who);
+      done.push(o.code);
+    } catch (e) {
+      if (!(e instanceof SaleError)) throw e;
+      skipped.push(`${o.code} (${e.message})`);
+    }
+  }
+  revalidatePath("/admin/parcelas");
+  revalidatePath("/admin/pedidos");
+  const msg = `${done.length} pedido(s) liberado(s) até ${formatDateTime(until)}, com aviso por e-mail.`;
+  if (!done.length) return { error: `Nenhum pedido liberado. ${skipped.join("; ")}` };
+  return { ok: skipped.length ? `${msg} Ficaram de fora: ${skipped.join("; ")}` : msg };
 }
 
 // ───────── portaria ─────────
