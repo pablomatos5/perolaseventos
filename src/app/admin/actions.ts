@@ -6,7 +6,7 @@ import { headers } from "next/headers";
 import QRCode from "qrcode";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { checkPassword, endSession, requireAdmin, requireDev, startSession } from "@/lib/admin-auth";
+import { checkPassword, endSession, isDev, requireAdmin, requireDev, startSession } from "@/lib/admin-auth";
 import { activeEvent } from "@/lib/admin-data";
 import { db } from "@/lib/db";
 import { deliverTickets, notifyExtension } from "@/lib/delivery";
@@ -238,6 +238,9 @@ export async function reissueAction(orderId: string) {
 // ───────── 2ª parcela vencida: mais prazo ─────────
 
 const HOUR = 3_600_000;
+
+/** Quem fez a ação, para o Registro: o acesso dos devs também usa as telas da equipe. */
+const actor = async () => ((await isDev()) ? "dev" : "painel");
 
 /** "2026-12-10" → 10/12 às 23h59 em Belém (UTC−3). */
 const endOfDayBelem = (ymd: string) => {
