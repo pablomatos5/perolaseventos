@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
-import { activeEvent, batchReport, kpis } from "@/lib/admin-data";
+import { activeEvent, batchReport, kpis, splitPixReport } from "@/lib/admin-data";
 import { formatBRL, formatDateTime } from "@/lib/format";
 import { connectedAccount, marketplaceConfigured } from "@/lib/mp-account";
 import { paymentMode } from "@/lib/payment-mode";
@@ -28,7 +28,15 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   await requireAdmin();
   const event = await activeEvent();
   if (!event) return <p className="text-fg-muted">Nenhum evento publicado.</p>;
-  const [k, report, mpAcc, { mp }] = await Promise.all([kpis(event.id), batchReport(event.id), connectedAccount(), searchParams]);
+  const [k, report, pix, mpAcc, { mp }] = await Promise.all([
+    kpis(event.id),
+    batchReport(event.id),
+    splitPixReport(event.id),
+    connectedAccount(),
+    searchParams,
+  ]);
+  const pixExpected = pix.collectedCents + pix.pendingCents + pix.overdueCents;
+  const pixPct = pixExpected ? Math.round((pix.collectedCents / pixExpected) * 100) : 0;
   const mpMsg = mp ? MP_MESSAGE[mp] : undefined;
   const mode = paymentMode();
 
@@ -119,6 +127,47 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
       </section>
       <section className="grid gap-3">
         <h2 className="font-display text-2xl">Pix em 2x</h2>
+        <dl className="grid gap-4 sm:grid-cols-3">
+          <div className="kpi is-money">
+            <dt>Arrecadado</dt>
+            <dd>{formatBRL(pix.collectedCents)}</dd>
+            <span>
+              1ª parcelas {formatBRL(pix.firstCents)} + 2ª parcelas {formatBRL(pix.secondCents)}
+            </span>
+          </div>
+          <div className="kpi">
+            <dt>Pendente (no prazo)</dt>
+            <dd>{formatBRL(pix.pendingCents)}</dd>
+            <span>2ª parcela de {pix.pendingOrders} pedido(s) ainda no prazo</span>
+          </div>
+          <div className="kpi">
+            <dt>Pendente (vencido)</dt>
+            <dd className={pix.overdueCents ? "text-danger!" : undefined}>{formatBRL(pix.overdueCents)}</dd>
+            <span>
+              {pix.overdueOrders ? (
+                <>
+                  {pix.overdueOrders} pedido(s) com a 2ª vencida ·{" "}
+                  <a href="/admin/parcelas" className="text-accent underline underline-offset-4">
+                    dar mais prazo
+                  </a>
+                </>
+              ) : (
+                "nenhuma 2ª parcela vencida"
+              )}
+            </span>
+          </div>
+        </dl>
+        {pix.orders > 0 && (
+          <div className="grid gap-1.5">
+            <div className="h-2.5 overflow-hidden rounded-full bg-surface" role="img" aria-label={`${pixPct}% do Pix em 2x já arrecadado`}>
+              <div className="h-full rounded-full bg-accent" style={{ width: `${pixPct}%` }} />
+            </div>
+            <p className="text-xs text-fg-faint">
+              {pixPct}% de {formatBRL(pixExpected)} já na conta · {pix.paidOrders} quitado(s), {pix.pendingOrders} aguardando a 2ª,{" "}
+              {pix.overdueOrders} vencido(s) · valores sem a taxa de serviço
+            </p>
+          </div>
+        )}
         <SplitPixForm eventId={event.id} enabled={event.splitPixEnabled} days={event.splitPixDays} />
       </section>
       {k.late > 0 && (

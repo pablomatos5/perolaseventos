@@ -94,3 +94,40 @@ export async function kpis(eventId: string) {
   const feeCents = revenue._sum.feeCents ?? 0;
   return { paid, courtesies, checkins, pending, partial, revenueCents: (revenue._sum.totalCents ?? 0) - feeCents, feeCents, late };
 }
+
+/**
+ * Pix em 2x: quanto já entrou (1ª e 2ª parcelas) e quanto falta (2ª parcelas no prazo e vencidas).
+ * Valores do evento, sem a taxa de serviço (metade dela vai em cada parcela).
+ */
+export async function splitPixReport(eventId: string) {
+  const now = new Date();
+  const orders = await db.order.findMany({
+    where: { eventId, paymentPlan: "PIX_2X", status: { in: ["PARTIAL", "PAID"] } },
+    select: { status: true, totalCents: true, feeCents: true, firstPaidCents: true, expiresAt: true },
+  });
+  const r = {
+    firstCents: 0, // 1ª parcelas recebidas (quitados + aguardando + vencidos)
+    secondCents: 0, // 2ª parcelas recebidas
+    pendingCents: 0, // 2ª parcelas ainda no prazo
+    overdueCents: 0, // 2ª parcelas com o prazo vencido (vaga liberada)
+    paidOrders: 0,
+    pendingOrders: 0,
+    overdueOrders: 0,
+  };
+  for (const o of orders) {
+    const firstFee = Math.floor(o.feeCents / 2); // mesma divisão do application_fee (mercadopago.ts)
+    const second = o.totalCents - o.firstPaidCents - (o.feeCents - firstFee);
+    r.firstCents += o.firstPaidCents - firstFee;
+    if (o.status === "PAID") {
+      r.secondCents += second;
+      r.paidOrders++;
+    } else if (o.expiresAt > now) {
+      r.pendingCents += second;
+      r.pendingOrders++;
+    } else {
+      r.overdueCents += second;
+      r.overdueOrders++;
+    }
+  }
+  return { ...r, collectedCents: r.firstCents + r.secondCents, orders: orders.length };
+}
