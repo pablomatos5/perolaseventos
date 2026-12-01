@@ -199,6 +199,8 @@ export const firstInstallmentCents = (totalCents: number) => Math.ceil(totalCent
 export const firstInstallmentFeeCents = (feeCents: number) => Math.floor(feeCents / 2);
 
 const DAY = 86_400_000;
+/** A 2ª parcela do Pix em 2x vence no máximo este número de dias antes da festa. */
+export const SPLIT_PIX_CUTOFF_DAYS = 4;
 /** Fim do dia (23h59 em Belém, UTC−3) da data `d`. */
 const endOfDayBelem = (d: Date) => {
   const local = new Date(d.getTime() - 3 * 3_600_000);
@@ -207,10 +209,11 @@ const endOfDayBelem = (d: Date) => {
 
 /**
  * Prazo da 2ª parcela para quem paga a 1ª em `paidAt`: `splitPixDays` dias depois (até 23h59),
- * mas nunca depois de 2 dias antes da festa. Null = já não dá tempo de parcelar.
+ * mas nunca depois de 4 dias antes da festa (Réveillon: 27/12). Perto disso o prazo vai encolhendo
+ * (quem paga dia 17 tem 10 dias, dia 18 tem 9...). Null = já não dá tempo de parcelar.
  */
 export function secondInstallmentDue(event: { startsAt: Date; splitPixDays: number }, paidAt = new Date()) {
-  const limit = endOfDayBelem(new Date(event.startsAt.getTime() - 2 * DAY));
+  const limit = endOfDayBelem(new Date(event.startsAt.getTime() - SPLIT_PIX_CUTOFF_DAYS * DAY));
   const due = endOfDayBelem(new Date(paidAt.getTime() + Math.max(1, event.splitPixDays) * DAY));
   const d = due < limit ? due : limit;
   return d.getTime() - paidAt.getTime() >= DAY ? d : null; // pelo menos 1 dia para pagar a 2ª
@@ -230,7 +233,7 @@ export async function markFirstInstallmentPaid(orderId: string, paymentRef: stri
   return db.$transaction(async (tx) => {
     const order = await tx.order.findUnique({ where: { id: orderId }, include: { event: true } });
     if (!order || order.status !== "PENDING" && order.status !== "EXPIRED") return false;
-    // se a parcela cair quando já não dá mais tempo, o prazo vira o limite (2 dias antes da festa) ou amanhã
+    // se a parcela cair quando já não dá mais tempo, o prazo vira o limite (4 dias antes da festa) ou amanhã
     const due = secondInstallmentDue(order.event, now) ?? new Date(now.getTime() + DAY);
     const updated = await tx.order.updateMany({
       where: { id: orderId, status: { in: ["PENDING", "EXPIRED"] } },
