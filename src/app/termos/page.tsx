@@ -52,7 +52,7 @@ async function TermosContent() {
       <h2>5. Pix em 2x</h2>
       <ul>
         <li>A 1ª parcela reserva os ingressos; o QR e o PDF são liberados só depois do pagamento da 2ª parcela.</li>
-        <li>A 2ª parcela deve ser paga até a data informada no pedido (no máximo até 2 dias antes do evento), às 23h59, horário de Belém. Enviamos lembretes por e-mail.</li>
+        <li>A 2ª parcela deve ser paga até a data informada no pedido (no máximo até 4 dias antes do evento; no Réveillon, 27/12), às 23h59, horário de Belém. Enviamos lembretes por e-mail.</li>
         <li>
           Se a 2ª parcela não for paga no prazo, a reserva é cancelada, os ingressos voltam para a venda e <strong>o valor da 1ª parcela não é devolvido</strong>,
           salvo no direito de arrependimento (item 6).

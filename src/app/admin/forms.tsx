@@ -183,7 +183,7 @@ export function SplitPixForm({ eventId, enabled, days }: { eventId: string; enab
         {state?.error && <span className="text-sm text-danger">{state.error}</span>}
       </div>
       <p className="text-xs text-fg-faint md:col-span-3">
-        O prazo conta a partir do pagamento da 1ª parcela e nunca passa de 2 dias antes da festa. Os ingressos ficam reservados até o prazo e só são entregues depois da 2ª parcela; sem a 2ª, voltam para a venda.
+        O prazo conta a partir do pagamento da 1ª parcela e nunca passa de 4 dias antes da festa (27/12); perto disso, vai encolhendo. Os ingressos ficam reservados até o prazo e só são entregues depois da 2ª parcela; sem a 2ª, voltam para a venda.
       </p>
     </form>
   );
