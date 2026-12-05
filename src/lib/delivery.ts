@@ -148,6 +148,32 @@ export async function remindSecondInstallment(orderId: string, kind: ReminderKin
   await record(order.id, "EMAIL", () => sendEmail(order.email, subject, text), REMINDER_TAGS[kind]);
 }
 
+/** Rótulo do aviso mandado à mão pelo painel (não conta como lembrete automático: os de 3 dias/último dia seguem normais). */
+export const MANUAL_NOTICE_TAG = "aviso 2ª parcela (painel)";
+
+/** Pix em 2x: aviso da 2ª parcela disparado pelos donos do evento no painel, para quem está perto de vencer. */
+export async function noticeSecondInstallment(orderId: string) {
+  const order = await db.order.findUniqueOrThrow({ where: { id: orderId }, include: { event: true, _count: { select: { tickets: true } } } });
+  const fmt = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const due = order.expiresAt.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Belem" });
+  const event = `${order.event.name} ${order.event.edition}`;
+  const text = [
+    `Olá, ${order.buyerName}!`,
+    ``,
+    `A organização do ${event} está passando para lembrar: a 2ª parcela do seu pedido ${order.code} (${order._count.tickets} ingresso(s)) vence em ${due}.`,
+    ``,
+    `Valor: ${fmt(order.totalCents - order.firstPaidCents)} no Pix.`,
+    `Pague pelo link do seu pedido: ${orderLink(order.id)}`,
+    ``,
+    `Assim que a 2ª parcela cair, seus ingressos (QR e PDF) chegam por aqui.`,
+    `ATENÇÃO: pelos termos do Pix em 2x aceitos na compra, se o prazo passar sem o pagamento, a reserva é cancelada, os ingressos voltam para a venda e você PERDE os ${fmt(order.firstPaidCents)} da 1ª parcela, que não são devolvidos.`,
+    ``,
+    `Se você já pagou, pode desconsiderar este e-mail.`,
+  ].join("\n");
+  await record(order.id, "EMAIL", () => sendEmail(order.email, `Lembrete: 2ª parcela vence em ${due} · ${event}`, text), MANUAL_NOTICE_TAG);
+  return db.delivery.findFirst({ where: { orderId }, orderBy: { createdAt: "desc" }, select: { ok: true } }).then((d) => d?.ok ?? false);
+}
+
 /** Rótulo do e-mail de prazo estendido: os lembretes automáticos recomeçam a contar a partir dele. */
 export const EXTENSION_TAG = "prazo da 2ª parcela estendido";
 

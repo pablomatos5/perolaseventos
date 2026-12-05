@@ -3,6 +3,9 @@ import { EXTENSION_TAG, REMINDER_TAGS, remindSecondInstallment, type ReminderKin
 
 const HOUR = 3_600_000;
 
+/** Janela da lista "perto de vencer" na tela da 2ª parcela, onde o painel pode mandar aviso à mão (dias). */
+export const NOTICE_WINDOW_DAYS = 7;
+
 /** Hora atual em Belém (UTC−3, sem horário de verão). */
 const belemHour = (d: Date) => new Date(d.getTime() - 3 * HOUR).getUTCHours();
 
