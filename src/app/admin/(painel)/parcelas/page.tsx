@@ -2,9 +2,14 @@ import { connection } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { activeEvent } from "@/lib/admin-data";
 import { db } from "@/lib/db";
+import type { Prisma } from "@/generated/prisma/client";
 import { formatBRL, formatDateTime } from "@/lib/format";
 import { extensionBlocker } from "@/lib/orders";
-import { ExtendAllForm, ExtendForm } from "../../forms";
+import { MANUAL_NOTICE_TAG } from "@/lib/delivery";
+import { NOTICE_WINDOW_DAYS } from "@/lib/reminders";
+import { ExtendAllForm, ExtendForm, NoticeForm } from "../../forms";
+
+const NOTICE_FORM = "aviso-2a-parcela";
 
 const DAY = 86_400_000;
 /** Data em Belém no formato do <input type="date"> (AAAA-MM-DD). */
@@ -25,11 +30,20 @@ export default async function ParcelasPage() {
   if (!event) return <p className="text-fg-muted">Nenhum evento publicado.</p>;
 
   const now = new Date();
-  const include = { _count: { select: { tickets: true } } } as const;
+  const include = {
+    _count: { select: { tickets: true } },
+    // último e-mail da 2ª parcela (aviso do painel ou lembrete automático), para não mandar repetido sem querer
+    deliveries: {
+      where: { ok: true, OR: [{ detail: { startsWith: MANUAL_NOTICE_TAG } }, { detail: { startsWith: "lembrete 2ª parcela" } }] },
+      orderBy: { createdAt: "desc" },
+      take: 1,
+      select: { createdAt: true, detail: true },
+    },
+  } satisfies Prisma.OrderInclude;
   const [overdue, soon, history] = await Promise.all([
     db.order.findMany({ where: { eventId: event.id, status: "PARTIAL", expiresAt: { lte: now } }, orderBy: { expiresAt: "desc" }, include }),
     db.order.findMany({
-      where: { eventId: event.id, status: "PARTIAL", expiresAt: { gt: now, lte: new Date(now.getTime() + 3 * DAY) } },
+      where: { eventId: event.id, status: "PARTIAL", expiresAt: { gt: now, lte: new Date(now.getTime() + NOTICE_WINDOW_DAYS * DAY) } },
       orderBy: { expiresAt: "asc" },
       include,
     }),
@@ -42,10 +56,21 @@ export default async function ParcelasPage() {
 
   const Row = ({ o, late }: { o: (typeof overdue)[number]; late: boolean }) => {
     const wa = waLink(o.phone);
+    const last = o.deliveries[0];
     return (
       <li className="glass-card grid gap-4 p-5 md:grid-cols-[1fr_auto] md:items-center">
         <div className="grid gap-1 text-sm">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {!late && (
+              <input
+                type="checkbox"
+                name="ids"
+                value={o.id}
+                form={NOTICE_FORM}
+                aria-label={`Marcar ${o.buyerName} (pedido ${o.code}) para o aviso`}
+                className="size-5 accent-[var(--accent)]"
+              />
+            )}
             <span className="font-mono text-accent">{o.code}</span>
             <span className="font-medium">{o.buyerName}</span>
             <span className={`rounded-full px-2 py-0.5 text-xs ${late ? "bg-danger/15 text-danger" : "bg-accent/15 text-accent"}`}>
@@ -70,6 +95,13 @@ export default async function ParcelasPage() {
               </>
             )}
           </div>
+          {!late && (
+            <div className="text-xs text-fg-faint">
+              {last
+                ? `Último e-mail: ${last.detail.startsWith(MANUAL_NOTICE_TAG) ? "aviso do painel" : "lembrete automático"} em ${formatDateTime(last.createdAt)}`
+                : "Nenhum aviso enviado ainda."}
+            </div>
+          )}
         </div>
         <ExtendForm orderId={o.id} code={o.code} buyer={o.buyerName} min={min} max={max} blocked={late ? blockers.get(o.id) : null} />
       </li>
@@ -104,8 +136,16 @@ export default async function ParcelasPage() {
       </section>
 
       <section className="grid gap-4">
-        <h2 className="eyebrow rule">Vencem nos próximos 3 dias ({soon.length})</h2>
-        <p className="-mt-2 text-xs text-fg-faint">Recebem lembrete automático por e-mail 3 dias antes e no último dia. Se quiser, já dá para estender.</p>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h2 className="eyebrow rule">
+            Vencem nos próximos {NOTICE_WINDOW_DAYS} dias ({soon.length})
+          </h2>
+          {soon.length > 0 && <NoticeForm id={NOTICE_FORM} count={soon.length} />}
+        </div>
+        <p className="-mt-2 text-xs text-fg-faint">
+          Recebem lembrete automático por e-mail 3 dias antes e no último dia. Para avisar antes disso, marque os clientes e clique em “Enviar
+          aviso aos marcados”, ou envie para todos da lista. Se quiser, já dá para estender.
+        </p>
         <ul className="grid gap-3">
           {soon.map((o) => (
             <Row key={o.id} o={o} late={false} />

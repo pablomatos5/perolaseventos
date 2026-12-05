@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { createCourtesyAction, createDeviceAction, extendAllOverdueAction, extendOrderAction, loginAction, updateCardFeeAction, updatePriceAction, updateQuantityAction, updateSplitPixAction, type FormState } from "./actions";
+import { createCourtesyAction, createDeviceAction, extendAllOverdueAction, extendOrderAction, loginAction, sendInstallmentNoticeAction, updateCardFeeAction, updatePriceAction, updateQuantityAction, updateSplitPixAction, type FormState } from "./actions";
 
 function Feedback({ state }: { state: FormState }) {
   if (!state) return null;
@@ -258,6 +258,39 @@ export function ExtendAllForm({ count }: { count: number }) {
       >
         {pending ? "Liberando…" : `Liberar todos por 24h (${count})`}
       </ConfirmButton>
+      <Feedback state={state} />
+    </form>
+  );
+}
+
+/**
+ * Aviso da 2ª parcela por e-mail para os clientes marcados na lista ou para todos que estão perto de vencer.
+ * As caixinhas ficam em cada linha (fora deste form, ao lado do ExtendForm) e entram pelo atributo form={id}.
+ */
+export function NoticeForm({ id, count }: { id: string; count: number }) {
+  const [state, action, pending] = useActionState(sendInstallmentNoticeAction, undefined);
+  return (
+    <form id={id} action={action} className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <ConfirmButton
+          name="modo"
+          value="selecionados"
+          disabled={pending || count === 0}
+          className="btn px-4! py-2!"
+          message="Enviar o aviso da 2ª parcela por e-mail para os clientes marcados?"
+        >
+          {pending ? "Enviando…" : "Enviar aviso aos marcados"}
+        </ConfirmButton>
+        <ConfirmButton
+          name="modo"
+          value="todos"
+          disabled={pending || count === 0}
+          className="btn solid px-4! py-2!"
+          message={`Enviar o aviso da 2ª parcela por e-mail para todos os ${count} cliente(s) que estão perto de vencer?`}
+        >
+          {pending ? "Enviando…" : `Enviar aviso a todos (${count})`}
+        </ConfirmButton>
+      </div>
       <Feedback state={state} />
     </form>
   );

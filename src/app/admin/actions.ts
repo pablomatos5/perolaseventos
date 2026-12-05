@@ -9,10 +9,11 @@ import { z } from "zod";
 import { checkPassword, endSession, isDev, requireAdmin, requireDev, startSession } from "@/lib/admin-auth";
 import { activeEvent } from "@/lib/admin-data";
 import { db } from "@/lib/db";
-import { deliverTickets, notifyExtension } from "@/lib/delivery";
+import { deliverTickets, noticeSecondInstallment, notifyExtension } from "@/lib/delivery";
 import { createCourtesy, extendSecondInstallment, SaleError } from "@/lib/orders";
 import { blocked, clientIp, fail } from "@/lib/rate-limit";
 import { audit } from "@/lib/audit";
+import { NOTICE_WINDOW_DAYS } from "@/lib/reminders";
 import { formatBRL, formatDateTime } from "@/lib/format";
 import { createDevice } from "@/lib/portaria-auth";
 import { connectedAccount, disconnectAccount } from "@/lib/mp-account";
@@ -312,6 +313,42 @@ export async function extendAllOverdueAction(): Promise<FormState> {
   const msg = `${done.length} pedido(s) liberado(s) até ${formatDateTime(until)}, com aviso por e-mail.`;
   if (!done.length) return { error: `Nenhum pedido liberado. ${skipped.join("; ")}` };
   return { ok: skipped.length ? `${msg} Ficaram de fora: ${skipped.join("; ")}` : msg };
+}
+
+// ───────── 2ª parcela perto de vencer: aviso por e-mail ─────────
+
+/**
+ * Manda o aviso da 2ª parcela por e-mail: para os pedidos marcados (modo "selecionados") ou para todos os
+ * que vencem nos próximos NOTICE_WINDOW_DAYS dias (modo "todos"). Só pedidos ainda em aberto e no prazo.
+ */
+export async function sendInstallmentNoticeAction(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const event = await activeEvent();
+  if (!event) return { error: "Nenhum evento publicado." };
+  const now = new Date();
+  const all = form.get("modo") === "todos";
+  const ids = form.getAll("ids").map(String).filter(Boolean);
+  if (!all && !ids.length) return { error: "Marque pelo menos um cliente na lista." };
+
+  const orders = await db.order.findMany({
+    where: {
+      eventId: event.id,
+      status: "PARTIAL",
+      expiresAt: { gt: now, lte: new Date(now.getTime() + NOTICE_WINDOW_DAYS * 24 * HOUR) },
+      ...(all ? {} : { id: { in: ids } }),
+    },
+    orderBy: { expiresAt: "asc" },
+    select: { id: true, code: true },
+  });
+  if (!orders.length) return { error: "Nenhum pedido em aberto perto de vencer (talvez já tenham pago)." };
+
+  const sent: string[] = [];
+  const failed: string[] = [];
+  for (const o of orders) ((await noticeSecondInstallment(o.id)) ? sent : failed).push(o.code);
+  await audit(await actor(), "enviou aviso da 2ª parcela", `${all ? "todos perto de vencer" : "selecionados"}: ${sent.join(", ") || "nenhum"}${failed.length ? ` · falhou: ${failed.join(", ")}` : ""}`);
+  revalidatePath("/admin/parcelas");
+  if (!sent.length) return { error: `O e-mail falhou para todos: ${failed.join(", ")}. Veja a entrega no pedido.` };
+  return { ok: `Aviso enviado para ${sent.length} cliente(s): ${sent.join(", ")}.${failed.length ? ` Falhou: ${failed.join(", ")}.` : ""}` };
 }
 
 // ───────── portaria ─────────
