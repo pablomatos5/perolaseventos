@@ -49,7 +49,9 @@ export async function devInsights(eventId: string): Promise<DevInsights> {
   const now = new Date();
   const since = new Date(now.getTime() - 13 * DAY_MS); // janela de 14 dias (hoje inclusive)
   const soon = new Date(now.getTime() + 3 * 60 * 60_000); // "expira em breve" = nas próximas 3h
-  const inEvent = { order: { eventId }, batch: NOT_STAFF_BATCH };
+  const inEvent = { order: { eventId } };
+  // ingressos: sem os da equipe dev (lote staff); entregas não têm lote, usam só inEvent
+  const ticketsInEvent = { ...inEvent, batch: NOT_STAFF_BATCH };
 
   const [
     byStatus,
@@ -83,14 +85,14 @@ export async function devInsights(eventId: string): Promise<DevInsights> {
     db.order.count({ where: { eventId, status: "PAID", totalCents: { gt: 0 } } }),
     db.order.aggregate({ where: { eventId, status: "PAID" }, _sum: { feeCents: true } }),
     db.order.aggregate({ where: { eventId, status: { in: ["PENDING", "PARTIAL"] }, expiresAt: { gt: now } }, _sum: { feeCents: true } }),
-    db.ticket.count({ where: { status: "VALID", priceCents: { gt: 0 }, ...inEvent } }),
+    db.ticket.count({ where: { status: "VALID", priceCents: { gt: 0 }, ...ticketsInEvent } }),
     db.order.count({ where: { eventId, status: "PAID", paymentPlan: "FULL", totalCents: { gt: 0 }, pixCharges: { some: { kind: "pix" } } } }),
     db.order.count({ where: { eventId, status: "PAID", paymentPlan: "PIX_2X" } }),
     db.order.count({ where: { eventId, status: "PAID", paymentPlan: "FULL", totalCents: { gt: 0 } } }),
-    db.ticket.groupBy({ by: ["gender"], where: { status: "VALID", priceCents: { gt: 0 }, ...inEvent }, _count: { _all: true } }),
-    db.ticket.count({ where: { status: "VALID", priceCents: 0, ...inEvent } }),
-    db.ticket.aggregate({ where: { status: "VALID", priceCents: { gt: 0 }, ...inEvent }, _avg: { priceCents: true } }),
-    db.ticket.count({ where: { status: "VALID", usedAt: { not: null }, ...inEvent } }),
+    db.ticket.groupBy({ by: ["gender"], where: { status: "VALID", priceCents: { gt: 0 }, ...ticketsInEvent }, _count: { _all: true } }),
+    db.ticket.count({ where: { status: "VALID", priceCents: 0, ...ticketsInEvent } }),
+    db.ticket.aggregate({ where: { status: "VALID", priceCents: { gt: 0 }, ...ticketsInEvent }, _avg: { priceCents: true } }),
+    db.ticket.count({ where: { status: "VALID", usedAt: { not: null }, ...ticketsInEvent } }),
     db.delivery.groupBy({ by: ["channel", "ok"], where: inEvent, _count: { _all: true } }),
     db.delivery.findMany({ where: { ok: false, ...inEvent }, orderBy: { createdAt: "desc" }, take: 8, include: { order: { select: { code: true, email: true } } } }),
     db.portariaDevice.count({ where: { revokedAt: null } }),
