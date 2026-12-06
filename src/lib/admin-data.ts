@@ -1,4 +1,5 @@
 import { holdingOrder } from "@/lib/batches";
+import { NOT_STAFF_BATCH } from "@/lib/staff";
 import { currentBatch } from "@/lib/batches";
 import { db } from "@/lib/db";
 
@@ -32,7 +33,7 @@ export async function batchReport(eventId: string) {
   const now = new Date();
   const inEvent = { batch: { ticketType: { eventId } } };
   const [types, sold, reserved, used] = await Promise.all([
-    db.ticketType.findMany({ where: { eventId }, orderBy: { sortOrder: "asc" }, include: { batches: { orderBy: { sortOrder: "asc" } } } }),
+    db.ticketType.findMany({ where: { eventId }, orderBy: { sortOrder: "asc" }, include: { batches: { where: NOT_STAFF_BATCH, orderBy: { sortOrder: "asc" } } } }),
     db.ticket.groupBy({ by: ["batchId"], where: { ...inEvent, status: "VALID" }, _count: { _all: true }, _sum: { priceCents: true } }),
     db.ticket.groupBy({
       by: ["batchId"],
@@ -83,9 +84,9 @@ export async function batchReport(eventId: string) {
 export async function kpis(eventId: string) {
   const now = new Date();
   const [paid, courtesies, checkins, pending, revenue, late, partial] = await Promise.all([
-    db.ticket.count({ where: { status: "VALID", priceCents: { gt: 0 }, order: { eventId } } }),
-    db.ticket.count({ where: { status: "VALID", priceCents: 0, order: { eventId } } }),
-    db.ticket.count({ where: { status: "VALID", usedAt: { not: null }, order: { eventId } } }),
+    db.ticket.count({ where: { status: "VALID", priceCents: { gt: 0 }, order: { eventId }, batch: NOT_STAFF_BATCH } }),
+    db.ticket.count({ where: { status: "VALID", priceCents: 0, order: { eventId }, batch: NOT_STAFF_BATCH } }),
+    db.ticket.count({ where: { status: "VALID", usedAt: { not: null }, order: { eventId }, batch: NOT_STAFF_BATCH } }),
     db.order.count({ where: { eventId, status: "PENDING", expiresAt: { gt: now } } }),
     db.order.aggregate({ where: { eventId, status: "PAID" }, _sum: { totalCents: true, feeCents: true } }),
     db.order.count({ where: { eventId, status: "PAID", paidLate: true } }),

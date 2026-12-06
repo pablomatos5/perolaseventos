@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { NOT_STAFF_ORDER } from "@/lib/staff";
 import type { Prisma } from "@/generated/prisma/client";
 import { isDev, requireAdmin } from "@/lib/admin-auth";
 import { activeEvent } from "@/lib/admin-data";
@@ -31,7 +32,7 @@ export default async function PedidosPage({ searchParams }: PageProps<"/admin/pe
   const dev = await isDev();
   const refundResult = sp.estorno === "ok" ? "ok" : sp.estorno === "erro" ? (typeof sp.msg === "string" ? sp.msg : "erro desconhecido") : null;
 
-  const where: Prisma.OrderWhereInput = { eventId: event.id };
+  const where: Prisma.OrderWhereInput = { eventId: event.id, ...NOT_STAFF_ORDER };
   if (status && status in STATUS) where.status = status as Prisma.OrderWhereInput["status"];
   if (q) {
     where.OR = [

@@ -24,7 +24,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string 
     totalInOrder: t.order.tickets.length,
     startIndex: t.order.tickets.findIndex((x) => x.id === t.id),
     tickets: [
-      { id: t.id, qrVersion: t.qrVersion, holder: t.holderName, type: t.ticketType.name, batch: t.batch.name, gender: genderLabel(t.gender), priceCents: t.priceCents, usedAt: t.usedAt },
+      { id: t.id, qrVersion: t.qrVersion, holder: t.holderName, type: t.ticketType.name, batch: t.batch.name, gender: genderLabel(t.gender), priceCents: t.priceCents, staff: t.batch.staff, usedAt: t.usedAt },
     ],
   });
   return new Response(Buffer.from(bytes), {

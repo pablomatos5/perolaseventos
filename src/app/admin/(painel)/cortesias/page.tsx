@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { activeEvent, batchReport } from "@/lib/admin-data";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
+import { NOT_STAFF_ORDER } from "@/lib/staff";
 import { CourtesyForm } from "../../forms";
 
 export default async function CortesiasPage() {
@@ -14,7 +15,7 @@ export default async function CortesiasPage() {
   const report = await batchReport(event.id);
   const hidden = report.flatMap((t) => t.rows.filter((r) => r.hidden).map((r) => ({ id: r.id, label: `${t.name} · ${r.name}`, remaining: r.remaining })));
   const issued = await db.order.findMany({
-    where: { eventId: event.id, status: "PAID", totalCents: 0 },
+    where: { eventId: event.id, status: "PAID", totalCents: 0, ...NOT_STAFF_ORDER },
     orderBy: { createdAt: "desc" },
     take: 100,
     include: { _count: { select: { tickets: true } } },

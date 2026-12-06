@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { NOT_STAFF_BATCH, NOT_STAFF_ORDER } from "@/lib/staff";
 import type { OrderStatus } from "@/generated/prisma/enums";
 
 // Números mais detalhados do evento, só para a visão de desenvolvedor (/admin/insights).
@@ -48,7 +49,7 @@ export async function devInsights(eventId: string): Promise<DevInsights> {
   const now = new Date();
   const since = new Date(now.getTime() - 13 * DAY_MS); // janela de 14 dias (hoje inclusive)
   const soon = new Date(now.getTime() + 3 * 60 * 60_000); // "expira em breve" = nas próximas 3h
-  const inEvent = { order: { eventId } };
+  const inEvent = { order: { eventId }, batch: NOT_STAFF_BATCH };
 
   const [
     byStatus,
@@ -77,7 +78,7 @@ export async function devInsights(eventId: string): Promise<DevInsights> {
     ticketTypes,
     batches,
   ] = await Promise.all([
-    db.order.groupBy({ by: ["status"], where: { eventId }, _count: { _all: true }, _sum: { totalCents: true } }),
+    db.order.groupBy({ by: ["status"], where: { eventId, ...NOT_STAFF_ORDER }, _count: { _all: true }, _sum: { totalCents: true } }),
     db.order.count({ where: { eventId, totalCents: { gt: 0 } } }),
     db.order.count({ where: { eventId, status: "PAID", totalCents: { gt: 0 } } }),
     db.order.aggregate({ where: { eventId, status: "PAID" }, _sum: { feeCents: true } }),
@@ -100,11 +101,11 @@ export async function devInsights(eventId: string): Promise<DevInsights> {
     db.order.count({ where: { eventId, status: "PARTIAL", expiresAt: { lt: now } } }),
     db.order.count({ where: { eventId, status: "PAID", paidLate: true } }),
     db.order.findMany({
-      where: { eventId, createdAt: { gte: since } },
+      where: { eventId, createdAt: { gte: since }, ...NOT_STAFF_ORDER },
       select: { createdAt: true, paidAt: true, status: true, totalCents: true, feeCents: true },
     }),
     db.ticketType.count({ where: { eventId } }),
-    db.batch.count({ where: { ticketType: { eventId } } }),
+    db.batch.count({ where: { ticketType: { eventId }, ...NOT_STAFF_BATCH } }),
   ]);
 
   const status = { ...ZERO_STATUS };
