@@ -32,7 +32,6 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
       batch: t.batch.name,
       gender: genderLabel(t.gender),
       priceCents: t.priceCents,
-      staff: t.batch.staff,
       usedAt: t.usedAt,
     })),
   });

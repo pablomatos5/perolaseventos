@@ -19,7 +19,6 @@ export type PdfTicket = {
   gender: string;
   priceCents: number;
   usedAt: Date | null;
-  staff?: boolean; // equipe de desenvolvimento: VALOR sai "Equipe"
 };
 export type PdfEvent = { name: string; edition: string; startsAt: Date; venue: string; city: string };
 
@@ -217,7 +216,7 @@ function drawTicket(p: PDFPage, F: Fonts, theme: ThemeArt, threads: PDFImage, lo
   cell(colL, top - 86, "LOCAL", ev.venue, ev.city);
   cell(colR, top - 86, "SETOR", t.type, t.batch);
   cell(colL, top - 146, "INGRESSO", t.gender);
-  cell(colR, top - 146, "VALOR", t.priceCents > 0 ? formatBRL(t.priceCents) : t.staff ? "Equipe" : "Cortesia");
+  cell(colR, top - 146, "VALOR", t.priceCents > 0 ? formatBRL(t.priceCents) : "Cortesia");
 
   // ── titular ──
   const hy = top - panelH - 30;

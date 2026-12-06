@@ -52,7 +52,6 @@ export async function deliverTickets(orderId: string) {
         batch: t.batch.name,
         gender: genderLabel(t.gender),
         priceCents: t.priceCents,
-        staff: t.batch.staff,
         usedAt: t.usedAt,
       })),
     });
