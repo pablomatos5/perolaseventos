@@ -1878,6 +1878,7 @@ main { overflow-x: clip; }
 }
 .koraki-mark svg { width: 1.2rem; height: 1.2rem; filter: drop-shadow(0 1px 0 rgb(255 240 228 / 0.7)); }
 .koraki-mark b { font-weight: 600; font-size: 0.98rem; letter-spacing: 0.02em; }
+.koraki-mark { text-decoration: none; }
 .koraki-mark:hover { color: #e3a043; }
 /* celular: no canto esquerdo (o botão fixo de compra fica embaixo à direita) */
 @media (max-width: 767px) { .koraki-mark { left: 50%; translate: -50% 0; bottom: 5.4rem; } }
